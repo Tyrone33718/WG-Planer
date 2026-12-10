@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WG-Planer</title>
+<meta name="theme-color" content="#1f7a54">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WG-Planer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--tx:#1b2320;--mu:#66726c;--ln:#e1e5e2;--ac:#1f7a54;--ac2:#e3f3ec;--neg:#b8402f;--pos:#1f7a54}
+@media(prefers-color-scheme:dark){:root{--bg:#121614;--card:#1b211e;--tx:#e8ede9;--mu:#98a59d;--ln:#2a332e;--ac:#4cc08c;--ac2:#1f3a2e;--neg:#ec7d6b;--pos:#4cc08c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:env(safe-area-inset-top)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{padding:16px 16px 6px;max-width:640px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{margin:0;font-size:22px}
+#st{font-size:13px;color:var(--mu);white-space:nowrap}
+#st.ok::before{content:"● ";color:var(--pos)}
+#st.off::before{content:"● ";color:var(--neg)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ln)}
+nav div{display:flex;max-width:640px;margin:0 auto;overflow-x:auto}
+nav button{flex:1;min-width:76px;padding:12px 6px;border:0;background:none;color:var(--mu);font:inherit;font-size:14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--ac);border-bottom-color:var(--ac);font-weight:600}
+main{max-width:640px;margin:0 auto;padding:14px 16px calc(60px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:16px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--ln)}
+.row:first-of-type{border-top:0}
+.row .g{flex:1;min-width:0;overflow-wrap:anywhere}
+.row small{display:block;color:var(--mu);font-size:13px}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+form{display:grid;gap:8px}
+input[type=text],input[type=number],input[type=date],select{width:100%;padding:11px 12px;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:10px}
+.btn{padding:11px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--ac2);color:var(--ac)}
+.btn.warn{background:var(--neg)}
+.x{border:0;background:none;color:var(--mu);font-size:20px;line-height:1;padding:4px 8px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px 12px}
+.chips label{display:flex;align-items:center;gap:6px;font-size:14px}
+.note{color:var(--mu);font-size:14px;margin:0 0 12px}
+.empty{color:var(--mu);text-align:center;padding:10px 0}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac);flex:none}
+.done{text-decoration:line-through;color:var(--mu)}
+.wk{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.wk b{text-align:center}
+.pill{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:99px;padding:2px 10px;font-size:13px;font-weight:600}
+.err{color:var(--neg);font-size:14px;margin:0}
+.code{font:600 18px ui-monospace,monospace;letter-spacing:1px;word-break:break-all}
+</style>
+</head>
+<body>
+<header><h1>WG-Planer</h1><span id="st"></span></header>
+<nav id="nav"><div id="tabs"></div></nav>
+<main id="app"></main>
+
+<script>
+(function(){
+var SB_URL='https://vxgrdsixzgguwsxilkog.supabase.co';
+var SB_KEY='sb_publishable_9WiPYCo4pt2alklgxKilcg_9_5EsZtD';
+var K_CODE='wg-code-v2',K_CACHE='wg-cache-v2';
+
+function def(){return{_t:0,members:[],expenses:[],tasks:[{id:'t1',name:'Küche'},{id:'t2',name:'Bad'},{id:'t3',name:'Müll rausbringen'},{id:'t4',name:'Staubsaugen'}],done:{},shop:[],costs:[],pantry:[],events:[]};}
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}
+function adopt(r){S=Object.assign(def(),r);}
+
+var CODE=lsGet(K_CODE)||'',S=def(),tab='putzplan',wkOff=0,msg='',dirty=false,queue=Promise.resolve();
+try{var c=lsGet(K_CACHE);if(c)adopt(JSON.parse(c));}catch(e){}
+if(CODE&&!S.members.length)tab='wg';
+
+function uid(){return Math.random().toString(36).slice(2,9);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function eur(n){return n.toLocaleString('de-DE',{style:'currency',currency:'EUR'});}
+function num(v){var n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN;}
+function name(id){var m=S.members.filter(function(x){return x.id===id})[0];return m?m.name:'?';}
+function sel(opts,cur){return opts.map(function(o){return '<option value="'+o.id+'"'+(o.id===cur?' selected':'')+'>'+esc(o.name)+'</option>';}).join('');}
+function newCode(){var a='abcdefghjkmnpqrstuvwxyz23456789',o='',r=new Uint8Array(16);crypto.getRandomValues(r);for(var i=0;i<16;i++)o+=a[r[i]%a.length];return o;}
+
+/* ---- Server ---- */
+function rpc(fn,body){
+  return fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})
+   .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+   .then(function(t){return t?JSON.parse(t):null;});
+}
+function status(ok){var el=document.getElementById('st');el.className=ok?'ok':'off';el.textContent=ok?'synchron':'offline';}
+function cache(){lsSet(K_CACHE,JSON.stringify(S));}
+function typing(){var a=document.activeElement;return a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&a.type!=='checkbox';}
+
+/* Änderung: sofort anzeigen, dann auf frischen Serverstand anwenden */
+function act(fn){
+  fn(S);S._t=Date.now();cache();render();dirty=true;
+  queue=queue.then(function(){
+    return rpc('get_wg',{p_code:CODE}).then(function(r){
+      if(r){adopt(r);fn(S);}
+      S._t=Date.now();cache();
+      return rpc('save_wg',{p_code:CODE,p_data:S});
+    }).then(function(){dirty=false;status(true);if(!typing())render();})
+    .catch(function(){status(false);});
+  });
+}
+function poll(){
+  if(!CODE||document.hidden)return;
+  queue=queue.then(function(){
+    if(dirty){return rpc('save_wg',{p_code:CODE,p_data:S}).then(function(){dirty=false;status(true);});}
+    return rpc('get_wg',{p_code:CODE}).then(function(r){
+      status(true);
+      if(r&&r._t>S._t){adopt(r);cache();if(!typing())render();}
+    });
+  }).catch(function(){status(false);});
+}
+function createWG(){
+  var code=newCode();msg='';S=def();S._t=Date.now();
+  rpc('save_wg',{p_code:code,p_data:S}).then(function(){CODE=code;lsSet(K_CODE,code);cache();tab='wg';status(true);render();})
+   .catch(function(){msg='Keine Verbindung. Bitte versuche es nochmal.';render();});
+}
+function joinWG(raw){
+  var code=String(raw).toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(code.length<8){msg='Der Code ist zu kurz.';render();return;}
+  rpc('get_wg',{p_code:code}).then(function(r){
+    if(!r){msg='Diese WG wurde nicht gefunden. Prüfe den Code.';render();return;}
+    CODE=code;lsSet(K_CODE,code);adopt(r);cache();msg='';tab='putzplan';status(true);render();
+  }).catch(function(){msg='Keine Verbindung. Bitte versuche es nochmal.';render();});
+}
+
+var TABS=[['putzplan','Aufgaben'],['einkauf','Einkauf'],['vorrat','Vorrat'],['termine','Anstehend'],['ausgaben','Ausgaben'],['budget','Budget'],['wg','WG']];
+
+/* ---- Start: Gründen oder Beitreten ---- */
+function vStart(){
+  return '<div class="card"><h2>Neue WG gründen</h2><p class="note">Du bekommst einen geheimen WG-Code. Mit dem Code oder einem Einladungslink kommen deine Mitbewohner in dieselbe WG.</p><button class="btn" style="width:100%" data-a="create">WG gründen</button></div>'
+   +'<div class="card"><h2>Einer WG beitreten</h2><form data-f="join"><input type="text" name="c" placeholder="WG-Code eingeben" autocapitalize="none" autocomplete="off" required><button class="btn sec">Beitreten</button></form></div>'
+   +(msg?'<p class="err">'+esc(msg)+'</p>':'');
+}
+
+/* ---- Ausgaben ---- */
+function balances(){
+  var b={};S.members.forEach(function(m){b[m.id]=0;});
+  S.expenses.forEach(function(e){
+    var sp=e.split.filter(function(id){return id in b;});
+    if(!sp.length||!(e.payer in b))return;
+    b[e.payer]+=e.amount;
+    sp.forEach(function(id){b[id]-=e.amount/sp.length;});
+  });
+  return b;
+}
+function settle(b){
+  var cr=[],de=[],out=[];
+  Object.keys(b).forEach(function(id){var v=Math.round(b[id]*100)/100;if(v>0.004)cr.push({id:id,v:v});else if(v<-0.004)de.push({id:id,v:-v});});
+  cr.sort(function(a,c){return c.v-a.v});de.sort(function(a,c){return c.v-a.v});
+  var i=0,j=0;
+  while(i<cr.length&&j<de.length){
+    var t=Math.min(cr[i].v,de[j].v);
+    out.push({from:de[j].id,to:cr[i].id,v:t});
+    cr[i].v-=t;de[j].v-=t;
+    if(cr[i].v<0.005)i++;if(de[j].v<0.005)j++;
+  }
+  return out;
+}
+function vAusgaben(){
+  if(S.members.length<2)return '<div class="card"><p class="empty">Füge zuerst mindestens zwei Mitbewohner im Tab „WG“ hinzu.</p></div>';
+  var b=balances(),st=settle(b),h='';
+  h+='<div class="card"><h2>Neue Ausgabe</h2><form data-f="expense"><input type="text" name="desc" placeholder="Wofür? (z. B. Klopapier)" required>'
+   +'<input type="number" name="amount" placeholder="Betrag in €" step="0.01" min="0.01" inputmode="decimal" required>'
+   +'<select name="payer" aria-label="Bezahlt von">'+sel(S.members)+'</select>'
+   +'<div class="chips">'+S.members.map(function(m){return '<label><input type="checkbox" name="sp" value="'+m.id+'" checked>'+esc(m.name)+'</label>';}).join('')+'</div>'
+   +'<p class="note" style="margin:0">Die Kosten werden gleichmäßig auf die angehakten Personen verteilt.</p>'
+   +'<button class="btn">Hinzufügen</button></form></div>';
+  h+='<div class="card"><h2>Kontostand</h2>'+S.members.map(function(m){var v=Math.round(b[m.id]*100)/100;
+    return '<div class="row"><div class="g">'+esc(m.name)+'</div><div class="amt '+(v>0?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+eur(v)+'</div></div>';}).join('');
+  h+=st.length?'<p class="note" style="margin-top:12px">So gleicht ihr aus:</p>'+st.map(function(s){return '<div class="row"><div class="g">'+esc(name(s.from))+' → '+esc(name(s.to))+'</div><div class="amt">'+eur(s.v)+'</div></div>';}).join(''):'<p class="note" style="margin:10px 0 0">Alles ausgeglichen.</p>';
+  h+='</div>';
+  h+='<div class="card"><h2>Verlauf</h2>'+(S.expenses.length?S.expenses.slice().reverse().map(function(e){
+    return '<div class="row"><div class="g">'+esc(e.desc)+'<small>'+esc(name(e.payer))+' hat bezahlt · '+esc(e.date)+' · geteilt durch '+e.split.length+'</small></div><div class="amt">'+eur(e.amount)+'</div><button class="x" data-a="delExp" data-id="'+e.id+'" aria-label="Löschen">×</button></div>';}).join(''):'<p class="empty">Noch keine Ausgaben.</p>')+'</div>';
+  return h;
+}
+
+/* ---- Aufgaben ---- */
+function weekInfo(off){
+  var n=new Date(),days=Math.floor(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())/864e5);
+  var wk=Math.floor((days+3)/7)+off,mon=(wk*7-3)*864e5,d=new Date(mon),th=new Date(mon+3*864e5),sun=new Date(mon+6*864e5);
+  var kw=Math.floor((th-Date.UTC(th.getUTCFullYear(),0,1))/864e5/7)+1;
+  function f(x){return String(x.getUTCDate()).padStart(2,'0')+'.'+String(x.getUTCMonth()+1).padStart(2,'0')+'.';}
+  return{wk:wk,kw:kw,range:f(d)+' – '+f(sun)};
+}
+function vPutz(){
+  var h='',w=weekInfo(wkOff),n=S.members.length;
+  if(!n)return '<div class="card"><p class="empty">Füge zuerst Mitbewohner im Tab „WG“ hinzu.</p></div>';
+  h+='<div class="card"><div class="wk"><button class="btn sec" data-a="wk" data-d="-1" aria-label="Vorherige Woche">‹</button><b>KW '+w.kw+(wkOff===0?' (diese Woche)':'')+'<small style="display:block;color:var(--mu);font-weight:400">'+w.range+'</small></b><button class="btn sec" data-a="wk" data-d="1" aria-label="Nächste Woche">›</button></div>';
+  h+=S.tasks.length?S.tasks.map(function(t,i){
+    var who=S.members[((w.wk+i)%n+n)%n],k=w.wk+'|'+t.id,dn=!!S.done[k];
+    return '<div class="row"><input type="checkbox" data-a="doneT" data-k="'+k+'"'+(dn?' checked':'')+' aria-label="Erledigt"><div class="g"><span class="'+(dn?'done':'')+'">'+esc(t.name)+'</span></div><span class="pill">'+esc(who.name)+'</span></div>';}).join(''):'<p class="empty">Keine Aufgaben.</p>';
+  h+='<p class="note" style="margin:12px 0 0">Die Aufgaben wechseln jede Woche reihum zwischen allen Mitbewohnern.</p></div>';
+  h+='<div class="card"><h2>Aufgaben verwalten</h2>'+S.tasks.map(function(t){return '<div class="row"><div class="g">'+esc(t.name)+'</div><button class="x" data-a="delTask" data-id="'+t.id+'" aria-label="Löschen">×</button></div>';}).join('')
+   +'<form data-f="task" style="margin-top:10px"><input type="text" name="n" placeholder="Neue Aufgabe" required><button class="btn">Hinzufügen</button></form></div>';
+  return h;
+}
+
+/* ---- Einkauf ---- */
+function vEinkauf(){
+  var h='<div class="card"><form data-f="shop"><input type="text" name="t" placeholder="Was fehlt? (z. B. Milch)" required><button class="btn">Auf die Liste</button></form></div>';
+  h+='<div class="card"><h2>Einkaufsliste</h2>'+(S.shop.length?S.shop.map(function(s){
+    return '<div class="row"><input type="checkbox" data-a="doneS" data-id="'+s.id+'"'+(s.done?' checked':'')+' aria-label="Erledigt"><div class="g"><span class="'+(s.done?'done':'')+'">'+esc(s.text)+'</span></div><button class="x" data-a="delShop" data-id="'+s.id+'" aria-label="Löschen">×</button></div>';}).join('')
+    +'<button class="btn sec" style="margin-top:10px;width:100%" data-a="clearShop">Erledigte entfernen</button>':'<p class="empty">Die Liste ist leer.</p>')+'</div>';
+  return h;
+}
+
+/* ---- Vorrat ---- */
+function vVorrat(){
+  var h='<div class="card"><h2>Neuer Vorrat</h2><form data-f="pantry"><input type="text" name="n" placeholder="Was? (z. B. Nudeln, Reis, Öl)" required>'
+   +'<input type="number" name="q" placeholder="Aktuelle Menge (Stück/Packungen)" min="0" step="1" inputmode="numeric" required>'
+   +'<input type="number" name="m" placeholder="Nachkaufen ab Menge (z. B. 1)" min="0" step="1" inputmode="numeric">'
+   +'<button class="btn">Hinzufügen</button></form></div>';
+  h+='<div class="card"><h2>Vorratskammer</h2>'+(S.pantry.length?S.pantry.map(function(p){
+    var low=p.qty<=p.min;
+    return '<div class="row"><div class="g">'+esc(p.name)+(low?'<small class="neg">Fast leer, nachkaufen</small>':'<small>Nachkaufen ab '+p.min+'</small>')+'</div>'
+     +'<button class="x" data-a="panM" data-id="'+p.id+'" aria-label="Weniger">−</button><span class="amt">'+p.qty+'</span><button class="x" data-a="panP" data-id="'+p.id+'" aria-label="Mehr">+</button>'
+     +(low?'<button class="btn sec" style="padding:6px 10px" data-a="panShop" data-id="'+p.id+'">Einkauf</button>':'')
+     +'<button class="x" data-a="delPan" data-id="'+p.id+'" aria-label="Löschen">×</button></div>';}).join(''):'<p class="empty">Noch nichts in der Vorratskammer.</p>')+'</div>';
+  return h;
+}
+
+/* ---- Anstehend ---- */
+function dayDiff(s){var n=new Date(),a=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()),p=s.split('-'),b=Date.UTC(+p[0],+p[1]-1,+p[2]);return Math.round((b-a)/864e5);}
+function vTermine(){
+  var h='<div class="card"><h2>Neuer Eintrag</h2><form data-f="event"><input type="text" name="t" placeholder="Was steht an? (z. B. Putzfrau, Müllabfuhr, WG-Abend)" required>'
+   +'<input type="date" name="d" required><button class="btn">Hinzufügen</button></form></div>';
+  var ev=S.events.slice().sort(function(a,b){return ((a.done?1:0)-(b.done?1:0))||a.date.localeCompare(b.date);});
+  h+='<div class="card"><h2>Anstehende Dinge</h2>'+(ev.length?ev.map(function(e){
+    var d=dayDiff(e.date),p=e.date.split('-'),lab=d===0?'Heute':d===1?'Morgen':d<0?'Überfällig':'in '+d+' Tagen';
+    return '<div class="row"><input type="checkbox" data-a="doneE" data-id="'+e.id+'"'+(e.done?' checked':'')+' aria-label="Erledigt"><div class="g"><span class="'+(e.done?'done':'')+'">'+esc(e.text)+'</span><small>'+esc(p[2]+'.'+p[1]+'.'+p[0])+(e.done?'':' · <span class="'+(d<0?'neg':'')+'">'+lab+'</span>')+'</small></div><button class="x" data-a="delEv" data-id="'+e.id+'" aria-label="Löschen">×</button></div>';}).join(''):'<p class="empty">Nichts geplant.</p>')+'</div>';
+  return h;
+}
+
+/* ---- Budget ---- */
+function vBudget(){
+  var tot=S.costs.reduce(function(a,c){return a+c.amount;},0),n=S.members.length||1;
+  var h='<div class="card"><h2>Monatliche Fixkosten</h2>'+(S.costs.length?S.costs.map(function(c){
+    return '<div class="row"><div class="g">'+esc(c.name)+'</div><div class="amt">'+eur(c.amount)+'</div><button class="x" data-a="delCost" data-id="'+c.id+'" aria-label="Löschen">×</button></div>';}).join(''):'<p class="empty">Noch keine Kosten eingetragen.</p>')
+   +'<form data-f="cost" style="margin-top:10px"><input type="text" name="n" placeholder="Posten (Miete, Strom, Internet …)" required><input type="number" name="a" placeholder="Betrag pro Monat in €" step="0.01" min="0" inputmode="decimal" required><button class="btn">Hinzufügen</button></form></div>';
+  h+='<div class="card"><h2>Pro Person</h2><div class="row"><div class="g">Gesamt pro Monat</div><div class="amt">'+eur(tot)+'</div></div>'
+   +'<div class="row"><div class="g">Anteil pro Person'+(S.members.length?' ('+S.members.length+' Personen)':'')+'</div><div class="amt pos">'+eur(tot/n)+'</div></div>'
+   +(S.members.length?'<p class="note" style="margin:10px 0 0">Gleichmäßig geteilt: '+S.members.map(function(m){return esc(m.name);}).join(', ')+'.</p>':'<p class="note" style="margin:10px 0 0">Füge Mitbewohner im Tab „WG“ hinzu, um genau zu teilen.</p>')+'</div>';
+  return h;
+}
+
+/* ---- WG ---- */
+var leaveArmed=false;
+function inviteLink(){return location.origin+location.pathname+'#join='+CODE;}
+function vWG(){
+  return '<div class="card"><h2>Mitbewohner</h2>'+(S.members.length?S.members.map(function(m){
+    return '<div class="row"><div class="g">'+esc(m.name)+'</div><button class="x" data-a="delMem" data-id="'+m.id+'" aria-label="Entfernen">×</button></div>';}).join(''):'<p class="empty">Noch niemand eingetragen.</p>')
+   +'<form data-f="member" style="margin-top:10px"><input type="text" name="n" placeholder="Name" required><button class="btn">Hinzufügen</button></form></div>'
+   +'<div class="card"><h2>Mitbewohner einladen</h2><p class="note">Schick diesen Link per WhatsApp. Wer ihn öffnet, ist direkt in deiner WG.</p>'
+   +'<input type="text" id="lnk" readonly value="'+esc(inviteLink())+'" style="margin-bottom:8px"><button class="btn" style="width:100%" data-a="copy">Link kopieren</button>'
+   +'<p class="note" style="margin:12px 0 4px">Oder gib diesen WG-Code ein:</p><div class="code">'+esc(CODE)+'</div>'
+   +'<p class="note" style="margin:10px 0 0">Wer den Code kennt, sieht und ändert eure Daten. Gib ihn nur an Mitbewohner weiter.</p></div>'
+   +'<div class="card"><button class="btn '+(leaveArmed?'warn':'sec')+'" style="width:100%" data-a="leave">'+(leaveArmed?'Wirklich verlassen? Nochmal tippen':'WG auf diesem Gerät verlassen')+'</button></div>';
+}
+
+function render(){
+  var tabs=document.getElementById('tabs'),nav=document.getElementById('nav'),app=document.getElementById('app');
+  if(!CODE){nav.style.display='none';app.innerHTML=vStart();return;}
+  nav.style.display='';
+  tabs.innerHTML=TABS.map(function(t){return '<button data-a="tab" data-t="'+t[0]+'" class="'+(t[0]===tab?'on':'')+'">'+t[1]+'</button>';}).join('');
+  var v={ausgaben:vAusgaben,putzplan:vPutz,einkauf:vEinkauf,vorrat:vVorrat,termine:vTermine,budget:vBudget,wg:vWG}[tab];
+  app.innerHTML=v();
+}
+
+document.addEventListener('click',function(e){
+  var el=e.target.closest('[data-a]');if(!el||el.type==='checkbox')return;
+  var a=el.dataset.a,id=el.dataset.id;
+  if(a==='create'){createWG();return;}
+  if(a==='tab'){tab=el.dataset.t;leaveArmed=false;render();return;}
+  if(a==='wk'){wkOff+=parseInt(el.dataset.d,10);render();return;}
+  if(a==='copy'){var f=document.getElementById('lnk');f.select();try{navigator.clipboard.writeText(f.value);el.textContent='Kopiert ✓';}catch(x){el.textContent='Markiert, bitte kopieren';}return;}
+  if(a==='leave'){if(!leaveArmed){leaveArmed=true;render();return;}lsDel(K_CODE);lsDel(K_CACHE);CODE='';S=def();leaveArmed=false;tab='putzplan';render();return;}
+  var fn=null;
+  if(a==='delExp')fn=function(s){s.expenses=s.expenses.filter(function(x){return x.id!==id;});};
+  else if(a==='delTask')fn=function(s){s.tasks=s.tasks.filter(function(x){return x.id!==id;});};
+  else if(a==='delShop')fn=function(s){s.shop=s.shop.filter(function(x){return x.id!==id;});};
+  else if(a==='clearShop')fn=function(s){s.shop=s.shop.filter(function(x){return !x.done;});};
+  else if(a==='delCost')fn=function(s){s.costs=s.costs.filter(function(x){return x.id!==id;});};
+  else if(a==='delMem')fn=function(s){s.members=s.members.filter(function(x){return x.id!==id;});};
+  else if(a==='delPan')fn=function(s){s.pantry=s.pantry.filter(function(x){return x.id!==id;});};
+  else if(a==='delEv')fn=function(s){s.events=s.events.filter(function(x){return x.id!==id;});};
+  else if(a==='panP'||a==='panM'){var dl=a==='panP'?1:-1;fn=function(s){s.pantry.forEach(function(p){if(p.id===id)p.qty=Math.max(0,p.qty+dl);});};}
+  else if(a==='panShop'){var nm='';S.pantry.forEach(function(p){if(p.id===id)nm=p.name;});tab='einkauf';
+    if(nm)fn=function(s){if(!s.shop.some(function(x){return !x.done&&x.text===nm;}))s.shop.push({id:uid(),text:nm,done:false});};}
+  if(fn)act(fn);
+});
+document.addEventListener('change',function(e){
+  var el=e.target;if(el.type!=='checkbox'||!el.dataset.a)return;
+  var a=el.dataset.a,id=el.dataset.id,on=el.checked,k=el.dataset.k;
+  if(a==='doneT')act(function(s){if(on)s.done[k]=true;else delete s.done[k];});
+  else if(a==='doneS')act(function(s){s.shop.forEach(function(x){if(x.id===id)x.done=on;});});
+  else if(a==='doneE')act(function(s){s.events.forEach(function(x){if(x.id===id)x.done=on;});});
+});
+document.addEventListener('submit',function(e){
+  var f=e.target.dataset.f;if(!f)return;e.preventDefault();
+  var d=new FormData(e.target),fn=null;
+  if(f==='join'){joinWG(d.get('c'));return;}
+  if(f==='member'){var n=String(d.get('n')).trim();if(n)fn=function(s){s.members.push({id:uid(),name:n});};}
+  else if(f==='expense'){
+    var amt=num(d.get('amount')),sp=d.getAll('sp'),ds=String(d.get('desc')).trim(),py=d.get('payer'),dt=new Date().toLocaleDateString('de-DE');
+    if(!(amt>0)||!sp.length||!ds)return;
+    fn=function(s){s.expenses.push({id:uid(),desc:ds,amount:Math.round(amt*100)/100,payer:py,split:sp,date:dt});};
+  }
+  else if(f==='pantry'){var pn=String(d.get('n')).trim(),pq=parseInt(d.get('q'),10),pm=parseInt(d.get('m'),10);if(pn&&pq>=0)fn=function(s){s.pantry.push({id:uid(),name:pn,qty:pq,min:pm>=0?pm:1});};}
+  else if(f==='event'){var et=String(d.get('t')).trim(),ed=String(d.get('d'));if(et&&ed)fn=function(s){s.events.push({id:uid(),text:et,date:ed,done:false});};}
+  else if(f==='task'){var t=String(d.get('n')).trim();if(t)fn=function(s){s.tasks.push({id:uid(),name:t});};}
+  else if(f==='shop'){var sh=String(d.get('t')).trim();if(sh)fn=function(s){s.shop.push({id:uid(),text:sh,done:false});};}
+  else if(f==='cost'){var a=num(d.get('a')),c=String(d.get('n')).trim();if(c&&a>=0)fn=function(s){s.costs.push({id:uid(),name:c,amount:Math.round(a*100)/100});};}
+  if(fn){e.target.reset();act(fn);}
+});
+
+document.addEventListener('visibilitychange',function(){if(!document.hidden)poll();});
+setInterval(poll,6000);
+
+/* Einladungslink: #join=CODE */
+var hm=(location.hash||'').match(/^#join=([a-z0-9]+)$/i);
+if(hm){
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+  if(hm[1].toLowerCase()!==CODE){document.getElementById('app').innerHTML='<p class="empty">Lade WG …</p>';joinWG(hm[1]);}else render();
+}else{render();}
+if(CODE){status(true);poll();}
+})();
+</script>
+</body>
+</html>
